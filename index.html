@@ -140,7 +140,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       color: var(--text);
-      font-size: 15px;
+      font-size: 16px; /* under 16px, iPhone zooms in on focus */
       padding: 7px 10px;
     }
     .protein-edit input:focus { outline: none; border-color: var(--green); }
@@ -219,7 +219,7 @@
 <div id="app"></div>
 
 <script>
-const APP_VERSION = 62; // bump on every push
+const APP_VERSION = 63; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1800; // daily limit, not a minimum
 const GOAL_WEIGHT = 160;
@@ -720,14 +720,8 @@ function renderDay() {
   }
 
   const bw = getBody(dk);
-  const avg = weekAvg(weekStart(d));
-  const prevAvg = weekAvg(addDays(weekStart(d), -7));
   html += `<div class="section"><div class="card row">
-    <div class="grow">
-      <div class="name">Morning weight</div>
-      <div class="sub">${avg != null ? `This week avg ${fmt1(avg)}${prevAvg != null ? ` · last week ${fmt1(prevAvg)}` : ''}` : `After the bathroom, before food`}</div>
-      ${avg != null ? (p => `<div class="sub ${p.cls}">${p.text}</div>`)(paceCheck()) : ''}
-    </div>
+    <div class="grow" id="bw-info">${bodyInfo(d)}</div>
     <label class="wt">
       <input type="number" inputmode="decimal" step="0.1" min="0"
         value="${bw != null ? bw : ''}" placeholder="-"
@@ -809,15 +803,25 @@ function renderDay() {
         <input id="n-add" type="text" maxlength="40" placeholder="Name (optional)">
       </div>
       <div class="protein-edit" style="margin-top:6px">
-        <input id="p-add" type="number" inputmode="numeric" placeholder="Protein g">
-        <input id="k-add" type="number" inputmode="numeric" placeholder="kcal">
-        <button onclick="addFood(Number(document.getElementById('p-add').value) || 0, Number(document.getElementById('k-add').value) || 0, document.getElementById('n-add').value.trim())">Add</button>
+        <input id="p-add" type="number" inputmode="numeric" placeholder="Protein g" enterkeyhint="next" onkeydown="if(event.key==='Enter')document.getElementById('k-add').focus()">
+        <input id="k-add" type="number" inputmode="numeric" placeholder="kcal" enterkeyhint="done" onkeydown="if(event.key==='Enter')document.getElementById('add-btn').click()">
+        <button id="add-btn" onclick="addFood(Number(document.getElementById('p-add').value) || 0, Number(document.getElementById('k-add').value) || 0, document.getElementById('n-add').value.trim())">Add</button>
       </div>
     </div>
   </div>`;
 
   html += `<div class="sub">Daily: 5g creatine · 2 fish oil · 1 vitamin D/K · 7-9 h sleep · walking</div>`;
   return html;
+}
+
+// Morning weight card text. onBody updates only this, not the whole page,
+// so a tap on the next box is not lost to a redraw.
+function bodyInfo(d) {
+  const avg = weekAvg(weekStart(d));
+  const prevAvg = weekAvg(addDays(weekStart(d), -7));
+  return `<div class="name">Morning weight</div>
+      <div class="sub">${avg != null ? `This week avg ${fmt1(avg)}${prevAvg != null ? ` · last week ${fmt1(prevAvg)}` : ''}` : `After the bathroom, before food`}</div>
+      ${avg != null ? (p => `<div class="sub ${p.cls}">${p.text}</div>`)(paceCheck()) : ''}`;
 }
 
 // What was eaten on this day, with an x to remove a mistake.
@@ -1031,7 +1035,8 @@ function onReps(wk, key, val) {
 function onBody(dk, val) {
   val = val.trim();
   setBody(dk, val === '' ? null : Number(val));
-  render();
+  const el = document.getElementById('bw-info');
+  if (el) el.innerHTML = bodyInfo(state.date); else render();
 }
 function addFood(g, kcal, label) {
   if (!g && !kcal) return;
