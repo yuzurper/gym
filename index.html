@@ -219,7 +219,7 @@
 <div id="app"></div>
 
 <script>
-const APP_VERSION = 64; // bump on every push
+const APP_VERSION = 65; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1800; // daily limit, not a minimum
 const GOAL_WEIGHT = 160;
@@ -723,7 +723,7 @@ function renderDay() {
   html += `<div class="section"><div class="card row">
     <div class="grow" id="bw-info">${bodyInfo(d)}</div>
     <label class="wt">
-      <input type="number" inputmode="decimal" step="0.1" min="0"
+      <input type="text" inputmode="decimal" autocomplete="off"
         value="${bw != null ? bw : ''}" placeholder="-"
         onchange="onBody('${dk}', this.value)">
       <span>lb</span>
@@ -754,13 +754,13 @@ function renderDay() {
           ${ex.tip ? `<div class="sub" style="color:var(--dim)">${esc(ex.tip)}</div>` : ''}
         </div>
         <label class="wt">
-          <input type="number" inputmode="decimal" step="0.5" min="0"
+          <input type="text" inputmode="decimal" autocomplete="off"
             value="${cur != null ? cur : ''}" placeholder="${prev != null ? prev : '-'}"
             onchange="onWeight('${wk}', '${esc(key).replace(/'/g, "\\'")}', this.value)">
           <span>lb</span>
         </label>
         <label class="wt">
-          <input type="number" inputmode="numeric" min="0"
+          <input type="text" inputmode="numeric" autocomplete="off"
             value="${reps != null ? reps : ''}" placeholder="${prevReps != null ? prevReps : '-'}"
             onchange="onReps('${wk}', '${esc(key).replace(/'/g, "\\'")}', this.value)">
           <span>reps</span>
@@ -1024,17 +1024,15 @@ function go(view) {
 function openDay(dk) { state.view = 'day'; state.date = parseYmd(dk); render(); window.scrollTo(0, 0); }
 function shiftWeek(n) { state.week = addDays(state.week, 7 * n); render(); }
 function shiftMonth(n) { state.month = new Date(state.month.getFullYear(), state.month.getMonth() + n, 1); render(); }
-function onWeight(wk, key, val) {
-  val = val.trim();
-  setWeight(wk, key, val === '' ? null : Number(val));
+// Box text to a number: "" or junk -> null, "172,4" -> 172.4.
+function num(val) {
+  const n = parseFloat(String(val).trim().replace(',', '.'));
+  return isFinite(n) && n >= 0 ? n : null;
 }
-function onReps(wk, key, val) {
-  val = val.trim();
-  setReps(wk, key, val === '' ? null : Number(val));
-}
+function onWeight(wk, key, val) { setWeight(wk, key, num(val)); }
+function onReps(wk, key, val) { setReps(wk, key, num(val)); }
 function onBody(dk, val) {
-  val = val.trim();
-  setBody(dk, val === '' ? null : Number(val));
+  setBody(dk, num(val));
   const el = document.getElementById('bw-info');
   if (el) el.innerHTML = bodyInfo(state.date); else render();
 }
@@ -1073,6 +1071,15 @@ async function checkUpdate() {
     }
   } catch (e) {}
 }
+// Tapping a weight, reps or body weight box selects what is in it, so
+// typing replaces the old value. iPhone clears a selection made during
+// focus on the mouseup that follows, so that one mouseup is cancelled.
+document.addEventListener('focusin', e => {
+  const t = e.target;
+  if (!t.matches || !t.matches('.wt input')) return;
+  t.addEventListener('mouseup', ev => ev.preventDefault(), { once: true });
+  setTimeout(() => { try { t.setSelectionRange(0, t.value.length); } catch (_) { t.select(); } }, 0);
+});
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 
 render();
