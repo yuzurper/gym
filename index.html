@@ -130,7 +130,36 @@
     .shuf { background: none; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); font-size: 13px; line-height: 1; padding: 3px 7px; margin-left: 4px; vertical-align: 1px; }
     .shuf.on { color: var(--orange); border-color: var(--orange); }
     .log-row button { background: none; border: none; color: var(--dim); font-size: 16px; padding: 0 4px; }
-    .chip:active { border-color: var(--green); }
+    .chip:active { border-color: var(--green); transform: scale(0.96); }
+    .chip { transition: transform 0.1s; }
+
+    /* Section headings */
+    .sec-head {
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      font-size: 18px; font-weight: 700; color: var(--text);
+      border-left: 3px solid var(--accent); padding-left: 8px; margin: 0 0 10px;
+    }
+    .sec-head small { font-size: 12px; font-weight: 500; color: var(--muted); }
+    .sec-head.food { border-color: var(--orange); }
+    .sec-head.body { border-color: var(--green); }
+    .sub-head { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+    .day-tag { font-size: 13px; font-weight: 600; color: var(--accent); border: 1px solid var(--accent); border-radius: 12px; padding: 2px 9px; vertical-align: 4px; margin-left: 6px; }
+
+    /* Feedback after Add */
+    @keyframes flashRow { from { background: rgba(68, 204, 136, 0.35); } to { background: transparent; } }
+    .log-row.new { animation: flashRow 1.6s ease-out; border-radius: 6px; }
+    @keyframes pop { 0% { transform: scale(1); } 35% { transform: scale(1.15); } 100% { transform: scale(1); } }
+    .pop { display: inline-block; transform-origin: left center; animation: pop 0.45s ease-out; }
+    #toast {
+      position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom));
+      transform: translate(-50%, 16px); opacity: 0; pointer-events: none; z-index: 10;
+      background: var(--green); color: #0f0f0f; font-weight: 700; font-size: 14px;
+      padding: 10px 16px; border-radius: 20px; max-width: calc(100% - 32px);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      transition: opacity 0.2s, transform 0.2s;
+    }
+    #toast.show { opacity: 1; transform: translate(-50%, 0); }
+    #toast.warn { background: var(--orange); }
     .protein-edit { display: flex; gap: 6px; margin-top: 10px; }
     .protein-edit input {
       flex: 1;
@@ -140,6 +169,7 @@
       border: 1px solid var(--border);
       border-radius: 8px;
       color: var(--text);
+      font-family: inherit;
       font-size: 16px; /* under 16px, iPhone zooms in on focus */
       padding: 7px 10px;
     }
@@ -217,9 +247,10 @@
 <body>
 
 <div id="app"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 65; // bump on every push
+const APP_VERSION = 66; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1800; // daily limit, not a minimum
 const GOAL_WEIGHT = 160;
@@ -677,7 +708,7 @@ function change(n) { return (n > 0 ? '+' : '') + fmt1(n); }
 })();
 
 /* ---------- State ---------- */
-const state = { view: 'day', date: today(), week: weekStart(today()), month: today() };
+const state = { view: 'day', date: today(), week: weekStart(today()), month: today(), flash: false };
 
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -702,8 +733,8 @@ function renderDay() {
   const dk = ymd(d);
   const isToday = dk === ymd(today());
 
-  let html = `<div class="label">${isToday ? 'Today · ' : ''}${DAY_SHORT[d.getDay()]} ${short(d)}</div>
-    <div class="title">${sched.title}</div>`;
+  let html = `<div class="label">${isToday ? 'Today' : 'Day'}</div>
+    <div class="title">${DAY_SHORT[d.getDay()]} ${short(d)}<span class="day-tag">${sched.exercises ? sched.title + ' day' : 'Rest day'}</span></div>`;
 
   // Reminder cards stay until Done is tapped.
   const remind = (title, text, key, due) => `<div class="section"><div class="card row">
@@ -719,8 +750,48 @@ function renderDay() {
     html += remind('Progress photos', 'Front and side, same spot, same light, in the morning before food.', 'photo_done', photoDue);
   }
 
+  const g = getProtein(dk);
+  const k = getCal(dk);
+  const pop = state.flash ? ' pop' : '';
+  html += `<div class="section"><div class="sec-head food">Food<small>calories + protein</small></div>
+    <div class="card">
+      <div class="nutri-row">
+        <div class="protein-top">
+          <div class="cal-num"><span class="${pop}">${k}</span><small> / ${CAL_GOAL} kcal</small></div>
+          <div class="sub">${k > CAL_GOAL ? `<span class="over">${k - CAL_GOAL} over</span>` : `${CAL_GOAL - k} left`}</div>
+        </div>
+        ${calBar(k)}
+      </div>
+      <div class="nutri-row">
+        <div class="protein-top">
+          <div class="protein-num"><span class="${pop}">${g}</span><small> / ${PROTEIN_GOAL}g protein</small></div>
+          <div class="sub">${g >= PROTEIN_GOAL ? '<span class="hit">Goal hit</span>' : `${PROTEIN_GOAL - g}g left`}</div>
+        </div>
+        ${proteinBar(g)}
+      </div>
+      ${foodLog(dk, g, k)}
+      <div class="sub-head">Meals</div>
+      <div class="chips" style="margin-top:0">
+        ${MEALS.map(chip).join('')}
+      </div>
+      <div class="sub-head">Fillers</div>
+      <div class="chips" style="margin-top:0">
+        ${FILLERS.map(chip).join('')}
+      </div>
+      <div class="sub-head">Something else</div>
+      <div class="protein-edit" style="margin-top:0">
+        <input id="n-add" type="text" maxlength="40" placeholder="Name (optional)">
+      </div>
+      <div class="protein-edit" style="margin-top:6px">
+        <input id="k-add" type="number" inputmode="numeric" placeholder="kcal" enterkeyhint="next" onkeydown="if(event.key==='Enter')document.getElementById('p-add').focus()">
+        <input id="p-add" type="number" inputmode="numeric" placeholder="Protein g" enterkeyhint="done" onkeydown="if(event.key==='Enter')document.getElementById('add-btn').click()">
+        <button id="add-btn" onclick="addFood(Number(document.getElementById('p-add').value) || 0, Number(document.getElementById('k-add').value) || 0, document.getElementById('n-add').value.trim())">Add</button>
+      </div>
+    </div>
+  </div>`;
+
   const bw = getBody(dk);
-  html += `<div class="section"><div class="card row">
+  html += `<div class="section"><div class="sec-head body">Body weight<small>every morning</small></div><div class="card row">
     <div class="grow" id="bw-info">${bodyInfo(d)}</div>
     <label class="wt">
       <input type="text" inputmode="decimal" autocomplete="off"
@@ -731,8 +802,8 @@ function renderDay() {
   </div></div>`;
 
   if (sched.exercises) {
-    html += `<div class="section"><div class="label">Lifts · week of ${short(weekStart(d))}</div>
-      <div class="sub" style="margin:4px 0 8px">Every set: stop with 1-2 reps left, except the last set of each lift: go to failure. Each superset stays in one area of the gym. Tap ⇄ to swap a lift for one that works the same muscles.</div>`;
+    html += `<div class="section"><div class="sec-head">Workout · ${sched.title}<small>week of ${short(weekStart(d))}</small></div>
+      <div class="sub" style="margin:0 0 8px">Every set: stop with 1-2 reps left, except the last set of each lift: go to failure. Each superset stays in one area of the gym. Tap ⇄ to swap a lift for one that works the same muscles.</div>`;
     sched.exercises.forEach((_, i) => {
       const ex = exAt(wk, dayName, i);
       const key = liftKey(dayName, ex.name);
@@ -745,7 +816,7 @@ function renderDay() {
       const addWt = top && prevReps != null && prevReps >= top && last && topReps(repsFor(last.day, ex.name)) === top;
       const lastDay = last && last.day !== dayName ? ` (${DAY_SHORT[DAYS.indexOf(last.day)]})` : '';
       const pair = 'ABC'[Math.floor(i / 2)] + (i % 2 + 1);
-      if (i % 2 === 0) html += `<div class="label" style="margin:${i ? 14 : 4}px 0 6px">Superset ${pair[0]}${sched.zones ? ` · ${sched.zones[i / 2]}` : ''}</div>`;
+      if (i % 2 === 0) html += `<div class="sub-head" style="margin-top:${i ? 14 : 4}px">Superset ${pair[0]}${sched.zones ? ` · ${sched.zones[i / 2]}` : ''}</div>`;
       html += `<div class="card"><div class="row">
         <div class="grow">
           <div class="name"><span style="color:var(--accent)">${pair}</span> ${esc(ex.name)}${ex.alts?.length ? ` <button class="shuf${ex.swapped ? ' on' : ''}" onclick="shuffleLift('${wk}', '${dayName}', ${i})" aria-label="Swap lift">⇄</button>` : ''}</div>
@@ -770,45 +841,8 @@ function renderDay() {
     });
     html += `<div class="sub" style="margin-top:6px">Do A1, then A2, rest 60-90s, and repeat until all sets are done. Then do B and C the same way. Short on time? Skip C. Log the reps from your last set (the one to failure). If that hits the top of the range, add weight next week (the app shows "add weight").</div></div>`;
   } else {
-    html += `<div class="section">${sched.activities.map(a => `<div class="card name">${a}</div>`).join('')}</div>`;
+    html += `<div class="section"><div class="sec-head">Rest day</div>${sched.activities.map(a => `<div class="card name">${a}</div>`).join('')}</div>`;
   }
-
-  const g = getProtein(dk);
-  const k = getCal(dk);
-  html += `<div class="section"><div class="label">Food</div>
-    <div class="card">
-      <div class="nutri-row">
-        <div class="protein-top">
-          <div class="protein-num">${g}<small> / ${PROTEIN_GOAL}g protein</small></div>
-          <div class="sub">${g >= PROTEIN_GOAL ? '<span class="hit">Goal hit</span>' : `${PROTEIN_GOAL - g}g left`}</div>
-        </div>
-        ${proteinBar(g)}
-      </div>
-      <div class="nutri-row">
-        <div class="protein-top">
-          <div class="cal-num">${k}<small> / ${CAL_GOAL} kcal</small></div>
-          <div class="sub">${k > CAL_GOAL ? `<span class="over">${k - CAL_GOAL} over</span>` : `${CAL_GOAL - k} left`}</div>
-        </div>
-        ${calBar(k)}
-      </div>
-      ${foodLog(dk, g, k)}
-      <div class="chips">
-        ${MEALS.map(chip).join('')}
-      </div>
-      <div class="label" style="margin-top:12px">Fillers</div>
-      <div class="chips" style="margin-top:6px">
-        ${FILLERS.map(chip).join('')}
-      </div>
-      <div class="protein-edit">
-        <input id="n-add" type="text" maxlength="40" placeholder="Name (optional)">
-      </div>
-      <div class="protein-edit" style="margin-top:6px">
-        <input id="k-add" type="number" inputmode="numeric" placeholder="kcal" enterkeyhint="next" onkeydown="if(event.key==='Enter')document.getElementById('p-add').focus()">
-        <input id="p-add" type="number" inputmode="numeric" placeholder="Protein g" enterkeyhint="done" onkeydown="if(event.key==='Enter')document.getElementById('add-btn').click()">
-        <button id="add-btn" onclick="addFood(Number(document.getElementById('p-add').value) || 0, Number(document.getElementById('k-add').value) || 0, document.getElementById('n-add').value.trim())">Add</button>
-      </div>
-    </div>
-  </div>`;
 
   html += `<div class="sub">Daily: 5g creatine · 2 fish oil · 1 vitamin D/K · 7-9 h sleep · walking</div>`;
   return html;
@@ -828,7 +862,7 @@ function bodyInfo(d) {
 function foodLog(dk, g, k) {
   const log = getFoodLog(dk);
   if (!log.length && !g && !k) return '';
-  let rows = log.map((e, i) => `<div class="log-row">
+  let rows = log.map((e, i) => `<div class="log-row${state.flash && i === log.length - 1 ? ' new' : ''}">
     <span class="at">${e.at}</span>
     <span class="what">${esc(e.label)}</span>
     <span class="nums">${e.g}g · ${e.kcal}</span>
@@ -1036,15 +1070,29 @@ function onBody(dk, val) {
   const el = document.getElementById('bw-info');
   if (el) el.innerHTML = bodyInfo(state.date); else render();
 }
+// Short message at the bottom of the screen; it sits outside #app,
+// so a render does not remove it.
+function toast(text, warn) {
+  const el = document.getElementById('toast');
+  if (!el) return;
+  el.textContent = text;
+  el.className = 'show' + (warn ? ' warn' : '');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => { el.className = warn ? 'warn' : ''; }, 1800);
+}
 function addFood(g, kcal, label) {
-  if (!g && !kcal) return;
+  if (!g && !kcal) { toast('Type kcal or protein first', true); document.getElementById('k-add')?.focus(); return; }
   const dk = ymd(state.date);
   const now = new Date();
   const at = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   setFoodLog(dk, getFoodLog(dk).concat({ label: label || 'Custom', g, kcal, at }));
   setProtein(dk, Math.max(0, getProtein(dk) + g));
   setCal(dk, Math.max(0, getCal(dk) + kcal));
+  state.flash = true;
   render();
+  state.flash = false;
+  toast(`✓ Added +${kcal} kcal · +${g}g protein`);
+  if (navigator.vibrate) navigator.vibrate(15);
 }
 function removeFood(i) {
   const dk = ymd(state.date);
@@ -1055,6 +1103,7 @@ function removeFood(i) {
   setProtein(dk, Math.max(0, getProtein(dk) - e.g));
   setCal(dk, Math.max(0, getCal(dk) - e.kcal));
   render();
+  toast(`Removed ${e.label}`, true);
 }
 
 // The home screen app has no refresh, and Pages caches for 10 min.
