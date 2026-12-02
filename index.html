@@ -250,7 +250,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 66; // bump on every push
+const APP_VERSION = 67; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1800; // daily limit, not a minimum
 const GOAL_WEIGHT = 160;
@@ -865,7 +865,7 @@ function foodLog(dk, g, k) {
   let rows = log.map((e, i) => `<div class="log-row${state.flash && i === log.length - 1 ? ' new' : ''}">
     <span class="at">${e.at}</span>
     <span class="what">${esc(e.label)}</span>
-    <span class="nums">${e.g}g · ${e.kcal}</span>
+    <span class="nums">${e.kcal} kcal · ${e.g}g</span>
     <button onclick="removeFood(${i})" aria-label="Remove">&times;</button>
   </div>`).join('');
   // Totals logged before the list existed have no items.
@@ -873,7 +873,7 @@ function foodLog(dk, g, k) {
   const restK = k - log.reduce((a, e) => a + e.kcal, 0);
   if (restG > 0 || restK > 0) {
     rows = `<div class="log-row"><span class="at"></span><span class="what sub">Earlier (no details)</span>
-      <span class="nums">${Math.max(0, restG)}g · ${Math.max(0, restK)}</span><button style="visibility:hidden">&times;</button></div>` + rows;
+      <span class="nums">${Math.max(0, restK)} kcal · ${Math.max(0, restG)}g</span><button style="visibility:hidden">&times;</button></div>` + rows;
   }
   return `<div class="log">${rows}</div>`;
 }
