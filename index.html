@@ -250,7 +250,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 67; // bump on every push
+const APP_VERSION = 68; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1800; // daily limit, not a minimum
 const GOAL_WEIGHT = 160;
@@ -307,7 +307,7 @@ const SCHEDULE = {
     { name: "Hammer-Grip Machine Row", sets: 4, reps: "8-10", tip: T.machineRow, alts: [A.cableRow, A.dbRow] },
     { name: "Lateral Raises", sets: 4, reps: 15, tip: T.lateral + " Bring the dumbbells to the row machine.", alts: [A.cableLateral] },
     { name: "Pull-ups / Chin-ups", sets: 3, reps: "Max", tip: T.pullup + " Under 5 reps? Shuffle to lat pulldowns.", alts: [A.pulldown] },
-    { name: "Hammer Curls", sets: 3, reps: 12, tip: "Dumbbells, thumbs up the whole time.", alts: [A.dbCurl, A.ropeCurl] },
+    { name: "Seated DB Shoulder Press", sets: 3, reps: "8-10", tip: "Bench upright, next to the pull-up bar. Press straight overhead. Pairs with pull-ups because it uses the opposite muscles.", was: { name: "Hammer Curls", tip: "Dumbbells, thumbs up the whole time." } },
     { name: "Rear Delt Machine", sets: 3, reps: 15, tip: "Pec Fly/Rear Delt machine, face the pad. Handles at shoulder height, sweep arms back, squeeze 1s.", alts: [A.facePull] },
     { name: "Rope Cable Curls", sets: 3, reps: "10-12", tip: T.ropeCurl, alts: [A.hammer, A.dbCurl] }
   ]},
@@ -561,7 +561,14 @@ function setReps(weekKey, key, val) {
 function slotOptions(ex) { return [ex, ...(ex.alts || []).map(a => ({ ...ex, ...a }))]; }
 function exAt(wk, day, i) {
   const base = SCHEDULE[day].exercises[i], opts = slotOptions(base);
-  const n = ((load(SWAP_KEY)[wk] || {})[day + '|' + i] || 0) % opts.length;
+  const sw = (load(SWAP_KEY)[wk] || {})[day + '|' + i];
+  // Replaced lift: weeks logged under the old name keep showing the old lift.
+  if (base.was && sw == null) {
+    const W = load(WEIGHTS_KEY)[wk] || {}, R = load(REPS_KEY)[wk] || {};
+    const has = name => W[liftKey(day, name)] != null || R[liftKey(day, name)] != null;
+    if (!has(base.name) && has(base.was.name)) return { ...base, ...base.was, base, swapped: true };
+  }
+  const n = (sw || 0) % opts.length;
   return { ...opts[n], base, swapped: n > 0 };
 }
 function shuffleLift(wk, day, i) {
