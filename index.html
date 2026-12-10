@@ -250,7 +250,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 69; // bump on every push
+const APP_VERSION = 70; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1650; // daily limit, not a minimum (was 1800 until the 2026-12-10 check-in)
 const GOAL_WEIGHT = 160;
@@ -743,6 +743,18 @@ function renderDay() {
   let html = `<div class="label">${isToday ? 'Today' : 'Day'}</div>
     <div class="title">${DAY_SHORT[d.getDay()]} ${short(d)}<span class="day-tag">${sched.exercises ? sched.title + ' day' : 'Rest day'}</span></div>`;
 
+  // Body weight first: it is the first thing logged each morning.
+  const bw = getBody(dk);
+  html += `<div class="section"><div class="sec-head body">Body weight<small>every morning</small></div><div class="card row">
+    <div class="grow" id="bw-info">${bodyInfo(d)}</div>
+    <label class="wt">
+      <input type="text" inputmode="decimal" autocomplete="off"
+        value="${bw != null ? bw : ''}" placeholder="-"
+        onchange="onBody('${dk}', this.value)">
+      <span>lb</span>
+    </label>
+  </div></div>`;
+
   // Reminder cards stay until Done is tapped.
   const remind = (title, text, key, due) => `<div class="section"><div class="card row">
       <div class="grow"><div class="name">${title}</div><div class="sub">${text}</div></div>
@@ -796,17 +808,6 @@ function renderDay() {
       </div>
     </div>
   </div>`;
-
-  const bw = getBody(dk);
-  html += `<div class="section"><div class="sec-head body">Body weight<small>every morning</small></div><div class="card row">
-    <div class="grow" id="bw-info">${bodyInfo(d)}</div>
-    <label class="wt">
-      <input type="text" inputmode="decimal" autocomplete="off"
-        value="${bw != null ? bw : ''}" placeholder="-"
-        onchange="onBody('${dk}', this.value)">
-      <span>lb</span>
-    </label>
-  </div></div>`;
 
   if (sched.exercises) {
     html += `<div class="section"><div class="sec-head">Workout · ${sched.title}<small>week of ${short(weekStart(d))}</small></div>
