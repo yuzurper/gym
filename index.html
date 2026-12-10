@@ -250,11 +250,11 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 68; // bump on every push
+const APP_VERSION = 69; // bump on every push
 const PROTEIN_GOAL = 175;
-const CAL_GOAL = 1800; // daily limit, not a minimum
+const CAL_GOAL = 1650; // daily limit, not a minimum (was 1800 until the 2026-12-10 check-in)
 const GOAL_WEIGHT = 160;
-const CHECKIN = '2026-12-10'; // calorie check-in with Claude
+const CHECKIN = '2027-01-07'; // calorie check-in with Claude
 const PHOTO_START = '2026-10-23'; // first progress photos; new ones every 4 weeks
 
 // Each lifting day is 3 supersets: exercises 1+2 are A, 3+4 are B, 5+6 are C.
@@ -327,7 +327,7 @@ const SCHEDULE = {
     { name: "Hyperextensions", sets: 3, reps: "10-12", tip: T.hyper, alts: [A.rdl] },
     { name: "Ab Crunch Machine", sets: 3, reps: "12-15", tip: T.crunch, alts: [A.cableCrunch] }
   ]},
-  wednesday: { title: "Rest", activities: ["Optional: walk, any amount helps", "7-9 hours sleep"] },
+  wednesday: { title: "Rest", activities: ["Walk 30-45 min", "7-9 hours sleep"] },
   thursday: { title: "Upper", zones: [Z.door, Z.door, Z.cable], exercises: [
     { name: "Lat Pulldowns", sets: 4, reps: "8-10", tip: "Pull the bar to your upper chest. Lean back a little.", alts: [A.pullup] },
     { name: "Lateral Raises", sets: 4, reps: "12-15", tip: T.lateral + " Bring the dumbbells to the pulldown.", alts: [A.cableLateral, A.shoulderPress] },
@@ -344,7 +344,7 @@ const SCHEDULE = {
     { name: "Hyperextensions", sets: 3, reps: "12-15", tip: T.hyper, alts: [A.rdl] },
     { name: "Ab Crunch Machine", sets: 4, reps: "12-15", tip: T.crunch, alts: [A.cableCrunch] }
   ]},
-  saturday: { title: "Rest", activities: ["Optional: walk, any amount helps", "7-9 hours sleep"] }
+  saturday: { title: "Rest", activities: ["Walk 30-45 min", "7-9 hours sleep"] }
 };
 
 // Quick-add buttons: g = protein, kcal = calories. Each row shows sorted by name.
@@ -851,7 +851,7 @@ function renderDay() {
     html += `<div class="section"><div class="sec-head">Rest day</div>${sched.activities.map(a => `<div class="card name">${a}</div>`).join('')}</div>`;
   }
 
-  html += `<div class="sub">Daily: 5g creatine · 2 fish oil · 1 vitamin D/K · 7-9 h sleep · walking</div>`;
+  html += `<div class="sub">Daily: 5g creatine · 2 fish oil · 1 vitamin D/K · 7-9 h sleep · 30-45 min walk</div>`;
   return html;
 }
 
