@@ -132,6 +132,9 @@
     .log-row button { background: none; border: none; color: var(--dim); font-size: 16px; padding: 0 4px; }
     .chip:active { border-color: var(--green); transform: scale(0.96); }
     .chip { transition: transform 0.1s; }
+    #foods .chip.rare, #foods.searching .more-btn, #foods .chip.miss { display: none; }
+    #foods.more .chip.rare:not(.miss), #foods.searching .chip.rare:not(.miss) { display: block; }
+    .more-btn { color: var(--muted); border-style: dashed; }
 
     /* Section headings */
     .sec-head {
@@ -250,7 +253,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 71; // bump on every push
+const APP_VERSION = 72; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1650; // daily limit, not a minimum (was 1800 until the 2026-12-10 check-in)
 const GOAL_WEIGHT = 160;
@@ -347,9 +350,9 @@ const SCHEDULE = {
   saturday: { title: "Rest", activities: ["Walk 30-45 min", "7-9 hours sleep"] }
 };
 
-// Quick-add buttons: g = protein, kcal = calories. Each row shows sorted by name.
-const byLabel = (a, b) => a.label.localeCompare(b.label);
-const MEALS = [
+// Quick-add buttons: g = protein, kcal = calories, added = date the button was made.
+// One list, most used first. Buttons not tapped in 30 days (and not new) sit behind "More".
+const FOODS = [
   { label: "Protein Powder (2 scoops, ~62g)", g: 50, kcal: 240 },
   { label: "Chicken breast (100g cooked)", g: 30, kcal: 165 },
   { label: "Beef, 90% lean (100g cooked)", g: 26, kcal: 215 },
@@ -360,12 +363,9 @@ const MEALS = [
   { label: "Tuna (1 can, drained)", g: 25, kcal: 110 },
   { label: "Fairlife milk (1 cup, 240ml)", g: 13, kcal: 140 },
   { label: "Cottage cheese (1/2 cup, 113g)", g: 13, kcal: 100 },
-  { label: "Greek yogurt (0%, 3/4 cup, 170g)", g: 16, kcal: 90 }
-].sort(byLabel);
-// Calorie fillers
-const FILLERS = [
+  { label: "Greek yogurt (0%, 3/4 cup, 170g)", g: 16, kcal: 90 },
   { label: "Rice (1 cup cooked, 158g)", g: 4, kcal: 205 },
-  { label: "Rice cakes, chia (4)", g: 0, kcal: 80 },
+  { label: "Rice cakes, chia (4)", g: 0, kcal: 80, added: "2026-12-15" },
   { label: "Rice Krispies Treat (22g)", g: 1, kcal: 90 },
   { label: "Banana (medium, 118g)", g: 1, kcal: 105 },
   { label: "Apple (medium, 182g)", g: 0, kcal: 95 },
@@ -376,10 +376,44 @@ const FILLERS = [
   { label: "LesserEvil popcorn (3 cups, 28g)", g: 2, kcal: 130 },
   { label: "Peanut butter (2 tbsp, 32g)", g: 7, kcal: 190 },
   { label: "Cream cheese (2 tbsp, ~30g)", g: 1, kcal: 50 },
-  { label: "Milano + peanut butter (18g)", g: 5, kcal: 165 }
-].sort(byLabel);
-function chip(m) {
-  return `<button class="chip" onclick="addFood(${m.g}, ${m.kcal}, '${esc(m.label).replace(/'/g, "\\'")}')">${m.label} ${m.g ? `<b>+${m.g}g</b> ` : ''}<i>${m.kcal}</i></button>`;
+  { label: "Milano + peanut butter (18g)", g: 5, kcal: 165 },
+  { label: "Mac n Cheese (Protein)", g: 47, kcal: 290, added: "2026-12-16" }
+];
+const byLabel = (a, b) => a.label.localeCompare(b.label);
+function foodUse() {
+  const from = ymd(addDays(today(), -30)), n = {};
+  for (const [dk, list] of Object.entries(load(FOODLOG_KEY)))
+    if (dk >= from) for (const e of list) n[e.label] = (n[e.label] || 0) + 1;
+  return n;
+}
+function foodChips() {
+  const n = foodUse(), newFrom = ymd(addDays(today(), -14));
+  const top = [], rest = [];
+  for (const m of FOODS) (n[m.label] || (m.added && m.added >= newFrom) ? top : rest).push(m);
+  top.sort((a, b) => (n[b.label] || 0) - (n[a.label] || 0) || byLabel(a, b));
+  rest.sort(byLabel);
+  return top.map(m => chip(m)).join('') + rest.map(m => chip(m, 'rare')).join('') +
+    (rest.length ? `<button class="chip more-btn" onclick="toggleMoreFoods(this)">${state.moreFoods ? 'Less' : `More (${rest.length})`}</button>` : '');
+}
+function toggleMoreFoods(btn) {
+  state.moreFoods = !state.moreFoods;
+  document.getElementById('foods').classList.toggle('more', state.moreFoods);
+  btn.textContent = state.moreFoods ? 'Less' : `More (${document.querySelectorAll('#foods .rare').length})`;
+}
+function filterFoods(q) {
+  q = q.trim().toLowerCase();
+  const box = document.getElementById('foods');
+  box.classList.toggle('searching', !!q);
+  let hits = 0;
+  box.querySelectorAll('.chip[data-name]').forEach(c => {
+    const on = !q || c.dataset.name.includes(q);
+    c.classList.toggle('miss', !on);
+    if (on) hits++;
+  });
+  document.getElementById('food-none').hidden = !q || hits > 0;
+}
+function chip(m, cls) {
+  return `<button class="chip${cls ? ' ' + cls : ''}" data-name="${esc(m.label.toLowerCase())}" onclick="addFood(${m.g}, ${m.kcal}, '${esc(m.label).replace(/'/g, "\\'")}')">${m.label} ${m.g ? `<b>+${m.g}g</b> ` : ''}<i>${m.kcal}</i></button>`;
 }
 
 const DAYS = ["sunday","monday","tuesday","wednesday","thursday","friday","saturday"];
@@ -716,7 +750,7 @@ function change(n) { return (n > 0 ? '+' : '') + fmt1(n); }
 })();
 
 /* ---------- State ---------- */
-const state = { view: 'day', date: today(), week: weekStart(today()), month: today(), flash: false };
+const state = { view: 'day', date: today(), week: weekStart(today()), month: today(), flash: false, moreFoods: false };
 
 function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
 
@@ -790,14 +824,14 @@ function renderDay() {
         ${proteinBar(g)}
       </div>
       ${foodLog(dk, g, k)}
-      <div class="sub-head">Meals</div>
-      <div class="chips" style="margin-top:0">
-        ${MEALS.map(chip).join('')}
+      <div class="sub-head">Quick add</div>
+      <div class="protein-edit" style="margin-top:0">
+        <input id="food-q" type="search" placeholder="Search foods" autocomplete="off" oninput="filterFoods(this.value)">
       </div>
-      <div class="sub-head">Fillers</div>
-      <div class="chips" style="margin-top:0">
-        ${FILLERS.map(chip).join('')}
+      <div id="foods" class="chips${state.moreFoods ? ' more' : ''}" style="margin-top:8px">
+        ${foodChips()}
       </div>
+      <div id="food-none" class="sub" style="margin-top:6px" hidden>No match. Use Something else below.</div>
       <div class="sub-head">Something else</div>
       <div class="protein-edit" style="margin-top:0">
         <input id="n-add" type="text" maxlength="40" placeholder="Name (optional)">
