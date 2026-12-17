@@ -253,7 +253,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 72; // bump on every push
+const APP_VERSION = 73; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1650; // daily limit, not a minimum (was 1800 until the 2026-12-10 check-in)
 const GOAL_WEIGHT = 160;
@@ -351,7 +351,7 @@ const SCHEDULE = {
 };
 
 // Quick-add buttons: g = protein, kcal = calories, added = date the button was made.
-// One list, most used first. Buttons not tapped in 30 days (and not new) sit behind "More".
+// One list, always A-Z. Buttons not tapped in 30 days (and not new) sit behind "More".
 const FOODS = [
   { label: "Protein Powder (2 scoops, ~62g)", g: 50, kcal: 240 },
   { label: "Chicken breast (100g cooked)", g: 30, kcal: 165 },
@@ -388,12 +388,10 @@ function foodUse() {
 }
 function foodChips() {
   const n = foodUse(), newFrom = ymd(addDays(today(), -14));
-  const top = [], rest = [];
-  for (const m of FOODS) (n[m.label] || (m.added && m.added >= newFrom) ? top : rest).push(m);
-  top.sort((a, b) => (n[b.label] || 0) - (n[a.label] || 0) || byLabel(a, b));
-  rest.sort(byLabel);
-  return top.map(m => chip(m)).join('') + rest.map(m => chip(m, 'rare')).join('') +
-    (rest.length ? `<button class="chip more-btn" onclick="toggleMoreFoods(this)">${state.moreFoods ? 'Less' : `More (${rest.length})`}</button>` : '');
+  const isRare = m => !n[m.label] && !(m.added && m.added >= newFrom);
+  const rare = FOODS.filter(isRare).length;
+  return [...FOODS].sort(byLabel).map(m => chip(m, isRare(m) ? 'rare' : '')).join('') +
+    (rare ? `<button class="chip more-btn" onclick="toggleMoreFoods(this)">${state.moreFoods ? 'Less' : `More (${rare})`}</button>` : '');
 }
 function toggleMoreFoods(btn) {
   state.moreFoods = !state.moreFoods;
