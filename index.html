@@ -254,7 +254,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 80; // bump on every push
+const APP_VERSION = 81; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1650; // daily limit, not a minimum (was 1800 until the 2026-12-10 check-in)
 const GOAL_WEIGHT = 160;
@@ -620,21 +620,29 @@ function repsFor(day, name) {
     for (const o of slotOptions(ex)) if (o.name === name) return o.reps;
   return null;
 }
-// Most recent earlier session of this lift on any day: { w, r, day }.
-// Sessions sort by week, then day of the week.
-function lastLog(weekKey, dayName, name) {
+// Most recent earlier session of this lift: { w, r, day, same, repsAtTop }.
+// Sessions sort by week, then day of the week. A session with the same rep
+// range wins over a newer one with another range (Tue heavy vs Fri light leg press).
+// repsAtTop: the last logged reps in this range reached the top. A session
+// without reps is skipped, unless its weight already went up.
+function lastLog(weekKey, dayName, name, top) {
   const W = load(WEIGHTS_KEY), R = load(REPS_KEY);
   const here = weekKey + DAYS.indexOf(dayName);
-  let best = null;
+  const logs = [];
   for (const wk of new Set([...Object.keys(W), ...Object.keys(R)])) {
     for (const day of DAYS) {
       const k = liftKey(day, name), at = wk + DAYS.indexOf(day);
-      if (at >= here || (best && at <= best.at)) continue;
+      if (at >= here) continue;
       const w = W[wk]?.[k] ?? null, r = repVal(R[wk]?.[k]);
-      if (w != null || r != null) best = { at, w, r, day };
+      if (w != null || r != null) logs.push({ at, w, r, day, same: topReps(repsFor(day, name)) === top });
     }
   }
-  return best;
+  if (!logs.length) return null;
+  logs.sort((a, b) => a.at < b.at ? 1 : -1);
+  const same = logs.filter(l => l.same), last = same[0] || logs[0];
+  const done = same.find(l => l.r != null);
+  const repsAtTop = !!top && !!done && done.r >= top && !(last.w > done.w);
+  return { ...last, repsAtTop };
 }
 // Top of the rep range: "8-10" -> 10, 15 -> 15, "10/leg" -> 10, "Max" -> null.
 function topReps(reps) {
@@ -852,11 +860,10 @@ function renderDay() {
       const key = liftKey(dayName, ex.name);
       const cur = getWeight(wk, key);
       const reps = getReps(wk, key);
-      const last = lastLog(wk, dayName, ex.name);
-      const prev = last?.w ?? null, prevReps = last?.r ?? null;
       const top = topReps(ex.reps);
-      // Only say "add weight" if the last session used the same rep range.
-      const addWt = top && prevReps != null && prevReps >= top && last && topReps(repsFor(last.day, ex.name)) === top;
+      const last = lastLog(wk, dayName, ex.name, top);
+      const prev = last?.w ?? null, prevReps = last?.r ?? null;
+      const addWt = last?.repsAtTop;
       const lastDay = last && last.day !== dayName ? ` (${DAY_SHORT[DAYS.indexOf(last.day)]})` : '';
       const pair = 'ABC'[Math.floor(i / 2)] + (i % 2 + 1);
       if (i % 2 === 0) html += `<div class="sub-head" style="margin-top:${i ? 14 : 4}px">Superset ${pair[0]}${sched.zones ? ` · ${sched.zones[i / 2]}` : ''}</div>`;
