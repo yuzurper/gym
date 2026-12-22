@@ -254,7 +254,7 @@
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script>
-const APP_VERSION = 79; // bump on every push
+const APP_VERSION = 80; // bump on every push
 const PROTEIN_GOAL = 175;
 const CAL_GOAL = 1650; // daily limit, not a minimum (was 1800 until the 2026-12-10 check-in)
 const GOAL_WEIGHT = 160;
@@ -865,14 +865,14 @@ function renderDay() {
           <div class="name"><span style="color:var(--accent)">${pair}</span> ${esc(ex.name)}${ex.alts?.length ? ` <button class="shuf${ex.swapped ? ' on' : ''}" onclick="shuffleLift('${wk}', '${dayName}', ${i})" aria-label="Swap lift">⇄</button>` : ''}</div>
           ${ex.swapped ? `<div class="sub" style="color:var(--orange)">Instead of ${esc(ex.base.name)} this week</div>` : ''}
           <div class="target">${ex.sets} sets of ${ex.reps === 'Max' ? 'max' : ex.reps} reps</div>
-          ${prev != null ? `<div class="sub">Last: ${prev} lb${prevReps != null ? ` × ${prevReps}` : ''}${lastDay}${addWt ? ' · <span class="hit">add weight today</span>' : ''}</div>` : ''}
+          ${prev != null ? `<div class="sub">Last: ${prev} lb${prevReps != null ? ` × ${prevReps}` : ''}${lastDay}${addWt ? `<span class="add-wt" data-prev="${prev}"${cur > prev ? ' hidden' : ''}> · <span class="hit">add weight today</span></span>` : ''}</div>` : ''}
           <div class="sub">${i % 2 === 0 ? `Then ${pair[0]}2 right away` : `Rest 60-90s, back to ${pair[0]}1`}</div>
           ${ex.tip ? `<div class="sub" style="color:var(--dim)">${esc(ex.tip)}</div>` : ''}
         </div>
         <label class="wt">
           <input type="text" inputmode="decimal" autocomplete="off"
             value="${cur != null ? cur : ''}" placeholder="${prev != null ? prev : '-'}"
-            onchange="onWeight('${wk}', '${esc(key).replace(/'/g, "\\'")}', this.value)">
+            onchange="onWeight('${wk}', '${esc(key).replace(/'/g, "\\'")}', this.value, this)">
           <span>lb</span>
         </label>
         <label class="wt">
@@ -1108,7 +1108,12 @@ function num(val) {
   const n = parseFloat(String(val).trim().replace(',', '.'));
   return isFinite(n) && n >= 0 ? n : null;
 }
-function onWeight(wk, key, val) { setWeight(wk, key, num(val)); }
+function onWeight(wk, key, val, el) {
+  setWeight(wk, key, num(val));
+  // Weight already went up: drop the "add weight today" hint.
+  const hint = el?.closest('.card')?.querySelector('.add-wt');
+  if (hint) hint.hidden = num(val) > Number(hint.dataset.prev);
+}
 function onReps(wk, key, val) { setReps(wk, key, num(val)); }
 function onBody(dk, val) {
   setBody(dk, num(val));
